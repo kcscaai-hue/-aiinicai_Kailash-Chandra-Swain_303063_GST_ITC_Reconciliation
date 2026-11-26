@@ -1,0 +1,35 @@
+Build a Python desktop app that reconciles a company's Purchase Register (books) against its GSTR-2B and produces a full Input Tax Credit (ITC) reconciliation report from the user's own files. It must be a SINGLE .py file, and it must not generate any dummy data.
+
+USER INTERFACE
+- Run with "python app.py". A tkinter window opens with: Purchase Register file picker, GSTR-2B file picker, "Save reports in" folder picker, optional Taxpayer name, optional Tax period (e.g. Oct 2026), a "Generate reports" button, a results box, and buttons "Open Excel / Open Word / Open PPT / Open folder".
+- If tkinter is not available, automatically fall back to a local browser page (standard library http.server only) with the same inputs and download links.
+- Also support the command line: --books, --gstr2b, --out, --taxpayer, --period.
+- Show real error messages, not generic ones.
+
+INPUT HANDLING
+- Accept .xlsx, .xls and .csv (also the GSTR-2B portal Excel "B2B" sheet).
+- Auto-detect the header row (files may have title rows above) and map columns by common names, in any order (for example GSTIN of supplier, Party GSTIN, Bill No, Invoice number, Basic Value, Integrated Tax, CGST Amt, State/UT Tax).
+- Required columns: supplier GSTIN, invoice number, invoice date (dd-mm-yyyy), taxable value, and IGST/CGST/SGST. Optional columns: supplier name, voucher number, expense category, ITC available.
+- Treat invoice numbers as text (101, "101" and 101.0 are the same). Drop sub-header and total rows.
+- If a required column is missing, tell the user which one and list the columns found.
+
+RECONCILIATION ENGINE
+- Detect duplicates in books first (same supplier + normalised invoice no. + tax).
+- Match in 5 passes: (1) exact GSTIN + invoice no.; (2) normalised invoice no. (ignore case, spaces, punctuation, leading zeros); (3) ignore trailing suffix such as "-A"; (4) GSTIN typo (same state code, GSTIN within 2 characters, taxable value within 2%); (5) fuzzy invoice-no. match (similarity >= 0.92, low confidence).
+- For matched pairs, flag: tax amount mismatch (> Rs 5 tolerance), rounding difference, IGST vs CGST/SGST head mismatch, GSTIN error, date gap over 31 days, invoice-format-only difference.
+- Also flag: booked but not in GSTR-2B, in GSTR-2B but not booked, and blocked credit under Sec 17(5) (from expense-category keywords such as food/catering and passenger car).
+- For every line give an issue type, a plain-English explanation, a recommended action, a risk rating (High/Medium/Low) and ITC impact.
+- ITC waterfall: ITC per books - duplicates - blocked - not in 2B - excess over 2B = ITC claimable. Memo: ITC in 2B not booked. The waterfall must foot to zero.
+- Vendor risk summary: lines, exceptions, ITC at risk, rating.
+
+OUTPUTS (all three, in the chosen folder)
+1. Excel (formula-driven, professional formatting): Summary sheet (parameters, ITC waterfall, match statistics, issue table, chart; all numbers as live formulas over the Reconciliation sheet), Exceptions, Vendor Risk, Method, full Reconciliation sheet with colour-coded risk, and both source data sheets.
+2. Word report: summary, ITC waterfall, exceptions by type with actions, top vendors, exception list, method and limitations.
+3. PowerPoint deck (8 slides): title, headline numbers, waterfall chart, exceptions by type, vendors at risk, largest exceptions, recommended actions, method and limitations.
+
+ROBUSTNESS
+- If python-docx or python-pptx is missing, try to pip-install it automatically; if that fails, still produce the Excel file and show the exact pip command.
+- Test with messy files (different column names, title rows, CSV, numeric invoice numbers, missing voucher/category columns) and confirm identical results.
+- Add a note that this is decision support and every exception needs human review.
+
+Libraries: pandas, openpyxl, python-docx, python-pptx.
